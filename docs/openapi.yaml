@@ -1,0 +1,592 @@
+openapi: 3.0.3
+info:
+  title: HotelOps Management Platform API
+  description: |
+    RESTful API for hotel operations management including bookings, housekeeping, inventory, analytics, and AI-powered guest services.
+  version: 1.0.0
+  contact:
+    email: api-support@hotelops.com
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Local development
+  - url: https://api.hotelops.example.com/api/v1
+    description: Production
+
+tags:
+  - name: Auth
+    description: Authentication endpoints
+  - name: Bookings
+    description: Reservation management
+  - name: Rooms
+    description: Room information
+  - name: Housekeeping
+    description: Housekeeping task management
+  - name: Inventory
+    description: Supplies and inventory management
+  - name: Analytics
+    description: Hotel performance metrics
+  - name: AI
+    description: AI-powered services
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: Invalid input data
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        firstName:
+          type: string
+        lastName:
+          type: string
+        role:
+          type: string
+          enum: [ADMIN, MANAGER, FRONT_DESK, HOUSEKEEPING, MAINTENANCE]
+        hotelId:
+          type: string
+          format: uuid
+        hotelName:
+          type: string
+
+    Booking:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        bookingNumber:
+          type: string
+          example: BK1A2B3C4D
+        guest:
+          $ref: '#/components/schemas/Guest'
+        roomType:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            baseRate:
+              type: number
+        checkInDate:
+          type: string
+          format: date
+        checkOutDate:
+          type: string
+          format: date
+        nights:
+          type: integer
+        adults:
+          type: integer
+        children:
+          type: integer
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, CHECKED_IN, CHECKED_OUT, CANCELLED, NO_SHOW]
+        totalAmount:
+          type: number
+        paidAmount:
+          type: number
+        paymentStatus:
+          type: string
+        allocatedRoom:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+            roomNumber:
+              type: string
+            floor:
+              type: integer
+        specialRequests:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    Guest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        isVip:
+          type: boolean
+
+    CreateBookingRequest:
+      type: object
+      required:
+        - guestEmail
+        - guestFirstName
+        - guestLastName
+        - roomTypeId
+        - checkInDate
+        - checkOutDate
+        - adults
+      properties:
+        guestEmail:
+          type: string
+          format: email
+          example: john@example.com
+        guestFirstName:
+          type: string
+          example: John
+        guestLastName:
+          type: string
+          example: Doe
+        guestPhone:
+          type: string
+          example: "+1-555-0101"
+        roomTypeId:
+          type: string
+          format: uuid
+        checkInDate:
+          type: string
+          format: date
+          example: "2025-12-15"
+        checkOutDate:
+          type: string
+          format: date
+          example: "2025-12-18"
+        adults:
+          type: integer
+          minimum: 1
+          example: 2
+        children:
+          type: integer
+          minimum: 0
+          example: 0
+        specialRequests:
+          type: string
+          example: "Late check-in around 10 PM"
+        source:
+          type: string
+          example: DIRECT
+
+    AIResponse:
+      type: object
+      properties:
+        content:
+          type: string
+          description: AI generated response
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Confidence score (0.0 - 1.0)
+        escalate:
+          type: boolean
+          description: Whether to escalate to human staff
+        requiresHuman:
+          type: boolean
+          description: Auto-set if confidence < 0.6 or escalate true
+        suggestedActions:
+          type: array
+          items:
+            type: string
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: User login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: admin@hotel.com
+                password:
+                  type: string
+                  example: password123
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                      user:
+                        $ref: '#/components/schemas/User'
+        '404':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+
+  /bookings:
+    get:
+      tags: [Bookings]
+      summary: List bookings
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, CONFIRMED, CHECKED_IN, CHECKED_OUT, CANCELLED, NO_SHOW]
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: List of bookings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Booking'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      total:
+                        type: integer
+                      totalPages:
+                        type: integer
+
+    post:
+      tags: [Bookings]
+      summary: Create a new booking
+      description: |
+        Creates a new booking with advisory lock to prevent double booking.
+        Returns 409 Conflict if no rooms available for the selected dates.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+      responses:
+        '201':
+          description: Booking created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Booking'
+        '409':
+          description: No rooms available
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /bookings/{id}/allocate:
+    patch:
+      tags: [Bookings]
+      summary: Allocate room to booking
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomId]
+              properties:
+                roomId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Room allocated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Booking'
+
+  /bookings/{id}/checkin:
+    patch:
+      tags: [Bookings]
+      summary: Check in guest
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Guest checked in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Booking'
+
+  /ai/chat:
+    post:
+      tags: [AI]
+      summary: AI-powered guest chat
+      description: |
+        Processes guest messages with AI and returns responses with confidence scoring.
+        Low confidence (< 0.6) or explicit escalation triggers requiresHuman flag.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  example: "I need a wake-up call at 7 AM tomorrow"
+                conversationId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                guestId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: AI response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      conversationId:
+                        type: string
+                        format: uuid
+                      messageId:
+                        type: string
+                        format: uuid
+                      response:
+                        $ref: '#/components/schemas/AIResponse'
+                      usage:
+                        type: object
+                        properties:
+                          inputTokens:
+                            type: integer
+                          outputTokens:
+                            type: integer
+                          totalTokens:
+                            type: integer
+                      latencyMs:
+                        type: integer
+
+  /analytics/occupancy:
+    post:
+      tags: [Analytics]
+      summary: Get occupancy metrics
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startDate, endDate]
+              properties:
+                startDate:
+                  type: string
+                  format: date
+                endDate:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Occupancy metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                        totalRooms:
+                          type: integer
+                        occupiedRooms:
+                          type: integer
+                        occupancyRate:
+                          type: number
+                        adr:
+                          type: number
+                          description: Average Daily Rate
+                        revpar:
+                          type: number
+                          description: Revenue Per Available Room
+                        revenue:
+                          type: number
+
+  /guests/{id}/data:
+    delete:
+      tags: [GDPR]
+      summary: Delete guest data (GDPR)
+      description: Anonymizes guest data while preserving booking history for business records
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Guest data anonymized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      message:
+                        type: string
+                      deletedAt:
+                        type: string
+                        format: date-time

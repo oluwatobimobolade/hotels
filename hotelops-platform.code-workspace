@@ -1,0 +1,116 @@
+{
+  "folders": [
+    {
+      "path": "backend",
+      "name": "Backend (Node.js/Express)"
+    },
+    {
+      "path": "frontend",
+      "name": "Frontend (React)"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/node_modules": true,
+      "**/.env.local": true,
+      "**/dist": true,
+      "**/.next": true
+    },
+    "search.exclude": {
+      "**/node_modules": true,
+      "**/.env*": true,
+      "**/dist": true
+    },
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "[typescript]": {
+      "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
+    "[json]": {
+      "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
+    "editor.formatOnSave": true,
+    "typescript.tsdk": "node_modules/typescript/lib",
+    "typescript.enablePromptUseWorkspaceTsdk": true
+  },
+  "extensions": {
+    "recommendations": [
+      "esbenp.prettier-vscode",
+      "dbaeumer.vscode-eslint",
+      "bradlc.vscode-tailwindcss",
+      "prisma.prisma",
+      "ms-vscode.vscode-typescript-next"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Start HotelOps",
+        "type": "shell",
+        "command": "${workspaceFolder:Backend}/../start.js",
+        "isBackground": false,
+        "presentation": {
+          "reveal": "always",
+          "panel": "new"
+        },
+        "runOptions": {
+          "runOn": "folderOpen"
+        }
+      },
+      {
+        "label": "Start Backend Only",
+        "type": "shell",
+        "command": "npm",
+        "args": ["run", "dev"],
+        "cwd": "${workspaceFolder:Backend}",
+        "isBackground": true,
+        "presentation": {
+          "reveal": "always",
+          "panel": "new"
+        }
+      },
+      {
+        "label": "Start Frontend Only",
+        "type": "shell",
+        "command": "npm",
+        "args": ["run", "dev"],
+        "cwd": "${workspaceFolder:Frontend}",
+        "isBackground": true,
+        "presentation": {
+          "reveal": "always",
+          "panel": "new"
+        }
+      },
+      {
+        "label": "Build Project",
+        "type": "shell",
+        "command": "npm",
+        "args": ["run", "build"],
+        "cwd": "${workspaceFolder:Backend}/..",
+        "presentation": {
+          "reveal": "always",
+          "panel": "new"
+        }
+      }
+    ]
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "Backend (Node.js)",
+        "type": "node",
+        "request": "launch",
+        "program": "${workspaceFolder:Backend}/node_modules/.bin/tsx",
+        "args": ["src/server.ts"],
+        "cwd": "${workspaceFolder:Backend}",
+        "runtimeArgs": ["--watch"],
+        "console": "integratedTerminal",
+        "skipFiles": ["<node_internals>/**"],
+        "env": {
+          "NODE_ENV": "development"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,388 @@
+// This is your Prisma schema file for HotelOps Management Platform
+// Configured for SQLite for easy local development
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Note: SQLite doesn't support enums, so we use String with validation in the app
+// Valid values are documented in comments
+
+// ============================================================================
+// CORE MODELS
+// ============================================================================
+
+model Hotel {
+  id          String   @id @default(uuid())
+  name        String
+  address     String
+  city        String
+  country     String
+  phone       String
+  email       String
+  timezone    String   @default("UTC")
+  currency    String   @default("USD")
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  // Relations
+  users              User[]
+  room_types         RoomType[]
+  rooms              Room[]
+  bookings           Booking[]
+  housekeeping_tasks HousekeepingTask[]
+  inventory_items    InventoryItem[]
+  ai_conversations   AIConversation[]
+
+  @@map("hotels")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  hotel_id      String
+  email         String
+  password_hash String
+  first_name    String
+  last_name     String
+  role          String   @default("FRONT_DESK") // ADMIN, MANAGER, FRONT_DESK, HOUSEKEEPING, MAINTENANCE
+  is_active     Boolean  @default(true)
+  last_login    DateTime?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  // Relations
+  hotel              Hotel              @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  bookings_created   Booking[]          @relation("BookingCreatedBy")
+  housekeeping_tasks HousekeepingTask[] @relation("HousekeepingAssignee")
+  ai_conversations   AIConversation[]
+
+  @@unique([hotel_id, email])
+  @@index([hotel_id])
+  @@index([email])
+  @@map("users")
+}
+
+model RoomType {
+  id              String   @id @default(uuid())
+  hotel_id        String
+  name            String
+  description     String?
+  base_rate       Float
+  max_occupancy   Int      @default(2)
+  bed_type        String
+  amenities       String   @default("[]") // JSON array as string
+  images          String   @default("[]") // JSON array as string
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  // Relations
+  hotel    Hotel     @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  rooms    Room[]
+  bookings Booking[]
+
+  @@unique([hotel_id, name])
+  @@index([hotel_id])
+  @@map("room_types")
+}
+
+model Room {
+  id           String   @id @default(uuid())
+  hotel_id     String
+  room_type_id String
+  room_number  String
+  floor        Int      @default(1)
+  status       String   @default("AVAILABLE") // AVAILABLE, OCCUPIED, CLEANING, MAINTENANCE, OUT_OF_ORDER
+  notes        String?
+  is_active    Boolean  @default(true)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  // Relations
+  hotel              Hotel              @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  room_type          RoomType           @relation(fields: [room_type_id], references: [id], onDelete: Cascade)
+  allocations        RoomAllocation[]
+  housekeeping_tasks HousekeepingTask[]
+
+  @@unique([hotel_id, room_number])
+  @@index([hotel_id])
+  @@index([room_type_id])
+  @@index([status])
+  @@map("rooms")
+}
+
+model Guest {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  phone             String?
+  first_name        String
+  last_name         String
+  date_of_birth     DateTime?
+  nationality       String?
+  id_type           String?
+  id_number         String?
+  address           String?
+  preferences       String?   @default("{}")
+  loyalty_points    Int       @default(0)
+  is_vip            Boolean   @default(false)
+  gdpr_consent      Boolean   @default(false)
+  marketing_consent Boolean   @default(false)
+  data_deleted_at   DateTime?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  // Relations
+  bookings         Booking[]
+  ai_conversations AIConversation[]
+
+  @@index([email])
+  @@index([phone])
+  @@map("guests")
+}
+
+model Booking {
+  id                  String    @id @default(uuid())
+  hotel_id            String
+  guest_id            String
+  room_type_id        String
+  created_by_id       String?
+  booking_number      String    @unique
+  check_in_date       DateTime
+  check_out_date      DateTime
+  adults              Int       @default(1)
+  children            Int       @default(0)
+  status              String    @default("PENDING") // PENDING, CONFIRMED, CHECKED_IN, CHECKED_OUT, CANCELLED, NO_SHOW
+  total_amount        Float
+  paid_amount         Float     @default(0)
+  payment_status      String    @default("PENDING") // PENDING, PARTIAL, PAID, REFUNDED
+  special_requests    String?
+  internal_notes      String?
+  source              String?
+  cancellation_reason String?
+  cancelled_at        DateTime?
+  checked_in_at       DateTime?
+  checked_out_at      DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  // Relations
+  hotel       Hotel            @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  guest       Guest            @relation(fields: [guest_id], references: [id], onDelete: Cascade)
+  room_type   RoomType         @relation(fields: [room_type_id], references: [id], onDelete: Cascade)
+  created_by  User?            @relation("BookingCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull)
+  allocations RoomAllocation[]
+  payments    Payment[]
+
+  @@index([hotel_id])
+  @@index([guest_id])
+  @@index([room_type_id])
+  @@index([status])
+  @@index([check_in_date, check_out_date])
+  @@index([booking_number])
+  @@map("bookings")
+}
+
+model RoomAllocation {
+  id             String    @id @default(uuid())
+  booking_id     String
+  room_id        String
+  allocated_at   DateTime  @default(now())
+  deallocated_at DateTime?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  // Relations
+  booking Booking @relation(fields: [booking_id], references: [id], onDelete: Cascade)
+  room    Room    @relation(fields: [room_id], references: [id], onDelete: Cascade)
+
+  @@index([booking_id])
+  @@index([room_id])
+  @@index([allocated_at])
+  @@map("room_allocations")
+}
+
+model Payment {
+  id                       String    @id @default(uuid())
+  booking_id               String
+  amount                   Float
+  currency                 String    @default("USD")
+  method                   String
+  status                   String
+  transaction_id           String?
+  stripe_payment_intent_id String?
+  metadata                 String?   @default("{}")
+  paid_at                  DateTime?
+  refunded_at              DateTime?
+  created_at               DateTime  @default(now())
+  updated_at               DateTime  @updatedAt
+
+  // Relations
+  booking Booking @relation(fields: [booking_id], references: [id], onDelete: Cascade)
+
+  @@index([booking_id])
+  @@index([stripe_payment_intent_id])
+  @@map("payments")
+}
+
+model HousekeepingTask {
+  id               String    @id @default(uuid())
+  hotel_id         String
+  room_id          String
+  assigned_to_id   String?
+  type             String
+  status           String    @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED, VERIFIED
+  priority         String    @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  notes            String?
+  scheduled_for    DateTime
+  started_at       DateTime?
+  completed_at     DateTime?
+  verified_at      DateTime?
+  verified_by      String?
+  duration_minutes Int?
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  // Relations
+  hotel       Hotel @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  room        Room  @relation(fields: [room_id], references: [id], onDelete: Cascade)
+  assigned_to User? @relation("HousekeepingAssignee", fields: [assigned_to_id], references: [id], onDelete: SetNull)
+
+  @@index([hotel_id])
+  @@index([room_id])
+  @@index([assigned_to_id])
+  @@index([status])
+  @@index([scheduled_for])
+  @@map("housekeeping_tasks")
+}
+
+model InventoryItem {
+  id             String    @id @default(uuid())
+  hotel_id       String
+  name           String
+  sku            String
+  category       String // LINENS, TOILETRIES, MINIBAR, MAINTENANCE, CLEANING, AMENITIES
+  description    String?
+  unit           String
+  quantity       Int       @default(0)
+  min_quantity   Int       @default(0)
+  max_quantity   Int?
+  unit_cost      Float?
+  supplier       String?
+  location       String?
+  last_restocked DateTime?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  // Relations
+  hotel        Hotel                  @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  transactions InventoryTransaction[]
+
+  @@unique([hotel_id, sku])
+  @@index([hotel_id])
+  @@index([category])
+  @@index([quantity])
+  @@map("inventory_items")
+}
+
+model InventoryTransaction {
+  id              String   @id @default(uuid())
+  inventory_id    String
+  quantity_change Int
+  reason          String
+  notes           String?
+  created_by_id   String?
+  created_at      DateTime @default(now())
+
+  // Relations
+  inventory InventoryItem @relation(fields: [inventory_id], references: [id], onDelete: Cascade)
+
+  @@index([inventory_id])
+  @@index([created_at])
+  @@map("inventory_transactions")
+}
+
+// ============================================================================
+// AI MODELS
+// ============================================================================
+
+model AIConversation {
+  id             String    @id @default(uuid())
+  hotel_id       String
+  guest_id       String?
+  user_id        String?
+  context        String
+  status         String    @default("active")
+  requires_human Boolean   @default(false)
+  escalated_at   DateTime?
+  resolved_at    DateTime?
+  metadata       String?   @default("{}")
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  // Relations
+  hotel    Hotel       @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  guest    Guest?      @relation(fields: [guest_id], references: [id], onDelete: SetNull)
+  user     User?       @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  messages AIMessage[]
+
+  @@index([hotel_id])
+  @@index([guest_id])
+  @@index([requires_human])
+  @@index([status])
+  @@map("ai_conversations")
+}
+
+model AIMessage {
+  id              String   @id @default(uuid())
+  conversation_id String
+  role            String // USER, ASSISTANT, SYSTEM
+  content         String
+  confidence      Float?
+  escalate        Boolean  @default(false)
+  requires_human  Boolean  @default(false)
+  token_count     Int?
+  model_used      String?
+  latency_ms      Int?
+  metadata        String?  @default("{}")
+  created_at      DateTime @default(now())
+
+  // Relations
+  conversation AIConversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id])
+  @@index([role])
+  @@index([requires_human])
+  @@index([created_at])
+  @@map("ai_messages")
+}
+
+// ============================================================================
+// AUDIT LOG
+// ============================================================================
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  hotel_id    String?
+  user_id     String?
+  action      String
+  entity_type String
+  entity_id   String?
+  old_values  String?
+  new_values  String?
+  ip_address  String?
+  user_agent  String?
+  created_at  DateTime @default(now())
+
+  @@index([hotel_id])
+  @@index([user_id])
+  @@index([entity_type, entity_id])
+  @@index([created_at])
+  @@map("audit_logs")
+}

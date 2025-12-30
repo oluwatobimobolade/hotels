@@ -1,0 +1,35 @@
+services:
+  # BACKEND SERVICE
+  - type: web
+    name: hotelops-backend
+    env: node
+    plan: free
+    buildCommand: cd backend && npm install && npx prisma generate && npm run build
+    startCommand: cd backend && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        value: file:./dev.db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false  # You will paste this manually in Render Dashboard
+    disk:
+      name: sqlite-data
+      mountPath: /opt/render/project/src/backend/prisma
+      sizeGB: 1
+
+  # FRONTEND SERVICE
+  - type: static
+    name: hotelops-frontend
+    env: static
+    buildCommand: cd frontend && npm install && npm run build
+    staticPublishPath: frontend/dist
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: hotelops-backend
+          property: url
+        value: "" # Will be filled automatically by Render linking

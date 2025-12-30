@@ -1,0 +1,40 @@
+{
+  "name": "hotelops-platform",
+  "version": "1.0.0",
+  "description": "HotelOps Management Platform - Cross-Platform Hotel Operations System",
+  "private": true,
+  "scripts": {
+    "start": "node start.js",
+    "dev": "node start.js",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build": "npm run build:backend && npm run build:frontend",
+    "build:backend": "cd backend && npm run build",
+    "build:frontend": "cd frontend && npm run build",
+    "clean": "rimraf backend/dist backend/node_modules frontend/node_modules backend/prisma/dev.db backend/prisma/dev.db-journal",
+    "db:reset": "cd backend && npx prisma migrate reset --force",
+    "db:seed": "cd backend && npm run prisma:seed",
+    "db:studio": "cd backend && npm run prisma:studio",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "cd backend && npm run test",
+    "test:frontend": "cd frontend && npm run test",
+    "lint": "npm run lint:backend && npm run lint:frontend",
+    "lint:backend": "cd backend && npm run lint",
+    "lint:frontend": "cd frontend && npm run lint"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=9.0.0"
+  },
+  "keywords": [
+    "hotel",
+    "operations",
+    "management",
+    "react",
+    "express",
+    "typescript",
+    "postgres"
+  ],
+  "author": "",
+  "license": "MIT"
+}
