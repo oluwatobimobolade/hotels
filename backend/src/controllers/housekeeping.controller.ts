@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { HousekeepingStatus, HousekeepingPriority } from '@prisma/client';
+
 import { housekeepingService } from '../services';
 import { asyncHandler } from '../middleware';
 import type { ApiResponse } from '../types';
@@ -38,7 +38,7 @@ export const listTasks = asyncHandler(async (req: Request, res: Response) => {
     const { status, assignedToId, roomId, page = '1', pageSize = '20' } = req.query;
 
     const { tasks, total } = await housekeepingService.listTasks(hotelId, {
-        status: status as HousekeepingStatus | undefined,
+        status: status as string | undefined,
         assignedToId: assignedToId as string | undefined,
         roomId: roomId as string | undefined,
         page: parseInt(page as string, 10),
@@ -72,7 +72,7 @@ export const updateTaskStatus = asyncHandler(async (req: Request, res: Response)
     const task = await housekeepingService.updateTaskStatus(
         id,
         hotelId,
-        status as HousekeepingStatus,
+        status as string,
         userId
     );
 

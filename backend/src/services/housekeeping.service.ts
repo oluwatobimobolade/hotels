@@ -1,5 +1,5 @@
 import { prisma } from '../config';
-import { HousekeepingStatus, HousekeepingPriority, Prisma, RoomStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { NotFoundError, ValidationError } from '../middleware';
 import type { HousekeepingTaskWithDetails } from '../types';
@@ -17,7 +17,7 @@ export class HousekeepingService {
         input: {
             roomId: string;
             type: string;
-            priority?: HousekeepingPriority;
+            priority?: string;
             assignedToId?: string;
             scheduledFor?: Date;
             notes?: string;
@@ -39,7 +39,7 @@ export class HousekeepingService {
                 room_id: input.roomId,
                 assigned_to_id: input.assignedToId || null,
                 type: input.type,
-                priority: input.priority || HousekeepingPriority.MEDIUM,
+                priority: input.priority || 'MEDIUM',
                 scheduled_for: input.scheduledFor || new Date(),
                 notes: input.notes || null,
             },
@@ -54,7 +54,7 @@ export class HousekeepingService {
         // Update room status to cleaning
         await prisma.room.update({
             where: { id: input.roomId },
-            data: { status: RoomStatus.CLEANING },
+            data: { status: 'CLEANING' },
         });
 
         return this.formatTaskResponse(task);
@@ -66,7 +66,7 @@ export class HousekeepingService {
     async updateTaskStatus(
         taskId: string,
         hotelId: string,
-        status: HousekeepingStatus,
+        status: string,
         userId?: string
     ): Promise<HousekeepingTaskWithDetails> {
         const task = await prisma.housekeepingTask.findFirst({
@@ -79,11 +79,11 @@ export class HousekeepingService {
 
         const updateData: Prisma.HousekeepingTaskUpdateInput = { status };
 
-        if (status === HousekeepingStatus.IN_PROGRESS && !task.started_at) {
+        if (status === 'IN_PROGRESS' && !task.started_at) {
             updateData.started_at = new Date();
         }
 
-        if (status === HousekeepingStatus.COMPLETED) {
+        if (status === 'COMPLETED') {
             updateData.completed_at = new Date();
             if (task.started_at) {
                 updateData.duration_minutes = Math.round(
@@ -92,14 +92,14 @@ export class HousekeepingService {
             }
         }
 
-        if (status === HousekeepingStatus.VERIFIED) {
+        if (status === 'VERIFIED') {
             updateData.verified_at = new Date();
             updateData.verified_by = userId;
 
             // Set room back to available
             await prisma.room.update({
                 where: { id: task.room_id },
-                data: { status: RoomStatus.AVAILABLE },
+                data: { status: 'AVAILABLE' },
             });
         }
 
@@ -121,7 +121,7 @@ export class HousekeepingService {
     async listTasks(
         hotelId: string,
         options: {
-            status?: HousekeepingStatus;
+            status?: string;
             assignedToId?: string;
             roomId?: string;
             page: number;

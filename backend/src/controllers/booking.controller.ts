@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { BookingStatus } from '@prisma/client';
+
 import { bookingService } from '../services';
 import { asyncHandler, NotFoundError } from '../middleware';
 import type { CreateBookingInput, BookingQueryInput, AllocateRoomInput, CancelBookingInput } from '../schemas';
@@ -94,7 +94,7 @@ export const listBookings = asyncHandler(async (req: Request, res: Response) => 
     const hotelId = req.hotelId!;
 
     const { bookings, total } = await bookingService.listBookings(hotelId, {
-        status: query.status as BookingStatus | undefined,
+        status: query.status as string | undefined,
         fromDate: query.fromDate ? new Date(query.fromDate) : undefined,
         toDate: query.toDate ? new Date(query.toDate) : undefined,
         guestId: query.guestId,

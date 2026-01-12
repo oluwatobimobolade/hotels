@@ -61,7 +61,7 @@ router.get(
                 roomType: {
                     id: r.room_type.id,
                     name: r.room_type.name,
-                    baseRate: r.room_type.base_rate.toNumber(),
+                    baseRate: typeof r.room_type.base_rate === 'object' && 'toNumber' in r.room_type.base_rate ? r.room_type.base_rate.toNumber() : Number(r.room_type.base_rate),
                 },
             })),
             meta: {
@@ -95,7 +95,7 @@ router.get(
                 id: rt.id,
                 name: rt.name,
                 description: rt.description,
-                baseRate: rt.base_rate.toNumber(),
+                baseRate: typeof rt.base_rate === 'object' && 'toNumber' in rt.base_rate ? rt.base_rate.toNumber() : Number(rt.base_rate),
                 maxOccupancy: rt.max_occupancy,
                 bedType: rt.bed_type,
                 amenities: rt.amenities,

@@ -1,5 +1,5 @@
 import { prisma } from '../config';
-import { BookingStatus, Prisma, RoomStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { ConflictError, NotFoundError, ValidationError } from '../middleware';
 import type { CreateBookingInput, BookingWithDetails } from '../types';
@@ -60,7 +60,9 @@ export class BookingService {
         return await prisma.$transaction(async (tx) => {
             // Acquire advisory lock for this hotel + date range
             // pg_advisory_xact_lock is released automatically at end of transaction
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
+            // Advisory lock removed for SQLite compatibility
+            // SQLite's SERIALIZABLE isolation level provides sufficient locking for this use case
+            // await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
 
             // Verify room type exists and belongs to this hotel
             const roomType = await tx.roomType.findFirst({
@@ -120,7 +122,8 @@ export class BookingService {
 
             // Calculate total amount
             const nights = calculateNights(checkInDate, checkOutDate);
-            const totalAmount = roomType.base_rate.toNumber() * nights;
+            const baseRate = typeof roomType.base_rate === 'object' && 'toNumber' in roomType.base_rate ? roomType.base_rate.toNumber() : Number(roomType.base_rate);
+            const totalAmount = baseRate * nights;
 
             // Create the booking
             const booking = await tx.booking.create({
@@ -135,7 +138,7 @@ export class BookingService {
                     check_out_date: checkOutDate,
                     adults: input.adults,
                     children: input.children || 0,
-                    status: BookingStatus.CONFIRMED,
+                    status: 'CONFIRMED',
                     total_amount: totalAmount,
                     paid_amount: 0,
                     payment_status: 'PENDING',
@@ -177,7 +180,7 @@ export class BookingService {
                 room_type_id: roomTypeId,
                 is_active: true,
                 status: {
-                    in: [RoomStatus.AVAILABLE, RoomStatus.CLEANING],
+                    in: ['AVAILABLE', 'CLEANING'],
                 },
             },
         });
@@ -189,9 +192,9 @@ export class BookingService {
                 room_type_id: roomTypeId,
                 status: {
                     in: [
-                        BookingStatus.PENDING,
-                        BookingStatus.CONFIRMED,
-                        BookingStatus.CHECKED_IN,
+                        'PENDING',
+                        'CONFIRMED',
+                        'CHECKED_IN',
                     ],
                 },
                 // Check for date overlap: (checkIn < existingCheckOut) AND (checkOut > existingCheckIn)
@@ -229,7 +232,7 @@ export class BookingService {
                 throw new NotFoundError('Booking');
             }
 
-            if (booking.status !== BookingStatus.CONFIRMED) {
+            if (booking.status !== 'CONFIRMED') {
                 throw new ValidationError(
                     `Cannot allocate room: booking is ${booking.status}`
                 );
@@ -249,7 +252,7 @@ export class BookingService {
                 throw new NotFoundError('Room');
             }
 
-            if (room.status !== RoomStatus.AVAILABLE) {
+            if (room.status !== 'AVAILABLE') {
                 throw new ConflictError(
                     `Room ${room.room_number} is not available (status: ${room.status})`
                 );
@@ -264,7 +267,7 @@ export class BookingService {
                         check_in_date: { lt: booking.check_out_date },
                         check_out_date: { gt: booking.check_in_date },
                         status: {
-                            in: [BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN],
+                            in: ['CONFIRMED', 'CHECKED_IN'],
                         },
                     },
                 },
@@ -329,7 +332,7 @@ export class BookingService {
                 throw new NotFoundError('Booking');
             }
 
-            if (booking.status !== BookingStatus.CONFIRMED) {
+            if (booking.status !== 'CONFIRMED') {
                 throw new ValidationError(
                     `Cannot check in: booking is ${booking.status}`
                 );
@@ -343,7 +346,7 @@ export class BookingService {
             const updatedBooking = await tx.booking.update({
                 where: { id: bookingId },
                 data: {
-                    status: BookingStatus.CHECKED_IN,
+                    status: 'CHECKED_IN',
                     checked_in_at: new Date(),
                 },
                 include: {
@@ -358,7 +361,7 @@ export class BookingService {
             // Update room status to occupied
             await tx.room.update({
                 where: { id: booking.allocations[0].room_id },
-                data: { status: RoomStatus.OCCUPIED },
+                data: { status: 'OCCUPIED' },
             });
 
             const nights = calculateNights(
@@ -403,7 +406,7 @@ export class BookingService {
     async listBookings(
         hotelId: string,
         options: {
-            status?: BookingStatus;
+            status?: string;
             fromDate?: Date;
             toDate?: Date;
             guestId?: string;
@@ -491,7 +494,7 @@ export class BookingService {
             roomType: {
                 id: booking.room_type.id,
                 name: booking.room_type.name,
-                baseRate: booking.room_type.base_rate.toNumber(),
+                baseRate: typeof booking.room_type.base_rate === 'object' && 'toNumber' in booking.room_type.base_rate ? booking.room_type.base_rate.toNumber() : Number(booking.room_type.base_rate),
             },
             checkInDate: booking.check_in_date.toISOString().split('T')[0],
             checkOutDate: booking.check_out_date.toISOString().split('T')[0],
@@ -499,8 +502,8 @@ export class BookingService {
             adults: booking.adults,
             children: booking.children,
             status: booking.status,
-            totalAmount: booking.total_amount.toNumber(),
-            paidAmount: booking.paid_amount.toNumber(),
+            totalAmount: typeof booking.total_amount === 'object' && 'toNumber' in booking.total_amount ? booking.total_amount.toNumber() : Number(booking.total_amount),
+            paidAmount: typeof booking.paid_amount === 'object' && 'toNumber' in booking.paid_amount ? booking.paid_amount.toNumber() : Number(booking.paid_amount),
             paymentStatus: booking.payment_status,
             allocatedRoom: allocation
                 ? {
